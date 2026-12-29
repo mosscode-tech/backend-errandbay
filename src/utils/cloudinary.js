@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { validateImageFile } from './imageValidation.js';
 
 export function getCloudinaryConfig() {
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
@@ -30,7 +31,9 @@ export function extractCloudinaryPublicId(imageUrl) {
 
   try {
     const parsed = new URL(imageUrl.trim());
-    if (!parsed.hostname.endsWith('res.cloudinary.com')) return null;
+    const host = parsed.hostname.toLowerCase();
+    if (parsed.protocol !== 'https:') return null;
+    if (host !== 'res.cloudinary.com' && !host.endsWith('.res.cloudinary.com')) return null;
 
     const uploadMarker = '/image/upload/';
     const idx = parsed.pathname.indexOf(uploadMarker);
@@ -53,16 +56,19 @@ export function extractCloudinaryPublicId(imageUrl) {
 }
 
 export async function uploadBufferToCloudinary(file) {
+  const detectedMime = validateImageFile(file);
   const { cloudName, apiKey, apiSecret, folder } = getCloudinaryConfig();
   const timestamp = Math.floor(Date.now() / 1000);
-  const signature = signCloudinaryParams({ folder, timestamp }, apiSecret);
+  const publicId = `errandbay-${crypto.randomUUID()}`;
+  const signature = signCloudinaryParams({ folder, public_id: publicId, timestamp }, apiSecret);
 
-  const dataUri = `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
+  const dataUri = `data:${detectedMime};base64,${file.buffer.toString('base64')}`;
   const body = new URLSearchParams({
     file: dataUri,
     api_key: apiKey,
     timestamp: String(timestamp),
     folder,
+    public_id: publicId,
     signature,
   });
 
@@ -87,7 +93,13 @@ export async function uploadBufferToCloudinary(file) {
 }
 
 export async function deleteCloudinaryImageByPublicId(publicId) {
-  if (!publicId || typeof publicId !== 'string') {
+  if (
+    !publicId ||
+    typeof publicId !== 'string' ||
+    publicId.length > 255 ||
+    !/^[A-Za-z0-9_./-]+$/.test(publicId) ||
+    publicId.includes('..')
+  ) {
     return { deleted: false, reason: 'missing_public_id' };
   }
 

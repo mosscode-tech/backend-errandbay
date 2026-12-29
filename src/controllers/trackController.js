@@ -1,4 +1,5 @@
 import { pool } from '../db/pool.js';
+import { listShipmentTimeline } from '../services/shipmentEvents.js';
 
 export async function trackShipmentByCode(req, res, next) {
   try {
@@ -7,16 +8,21 @@ export async function trackShipmentByCode(req, res, next) {
 
     const { rows } = await pool.query(
       `SELECT
+         sh.id AS "shipmentId",
          sh.tracking_code AS "trackingCode",
          sh.shipment_type AS "shipmentType",
          sh.status,
          sh.updated_at AS "updatedAt",
-         dz.label AS "zoneLabel",
+         COALESCE(NULLIF(dz.label::text, ''), NULLIF(dz.name::text, ''), dz.code::text) AS "zoneLabel",
          o.order_number AS "orderNumber",
          o.customer_name AS "customerName",
          o.total_kes AS "orderTotalKes",
          p.recipient_name AS "parcelRecipient",
-         p.fee_kes AS "parcelFeeKes"
+         CASE
+           WHEN p.id IS NULL THEN NULL
+           WHEN COALESCE(p.total_fee_kes, 0) > 0 THEN p.total_fee_kes
+           ELSE p.fee_kes
+         END AS "parcelFeeKes"
        FROM shipments sh
        LEFT JOIN delivery_zones dz ON dz.id = sh.zone_id
        LEFT JOIN orders o ON o.id = sh.order_id
@@ -25,8 +31,12 @@ export async function trackShipmentByCode(req, res, next) {
       [code]
     );
 
-    if (!rows[0]) return res.status(404).json({ error: 'Shipment not found' });
-    return res.json({ shipment: rows[0] });
+    const row = rows[0];
+    if (!row) return res.status(404).json({ error: 'Shipment not found' });
+
+    const { shipmentId, ...shipment } = row;
+    const timeline = await listShipmentTimeline(pool, shipmentId, { includeActor: false });
+    return res.json({ shipment: { ...shipment, timeline } });
   } catch (err) {
     return next(err);
   }

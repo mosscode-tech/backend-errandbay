@@ -102,3 +102,53 @@ CREATE TABLE IF NOT EXISTS shipments (
     (shipment_type = 'parcel' AND parcel_id IS NOT NULL AND order_id IS NULL)
   )
 );
+
+-- Additive query-support indexes (safe/idempotent on existing installs)
+CREATE INDEX IF NOT EXISTS idx_users_role_created_at ON users (role, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email));
+CREATE INDEX IF NOT EXISTS idx_categories_active_name ON categories (is_active, name);
+CREATE INDEX IF NOT EXISTS idx_products_active_created_at ON products (is_active, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_products_category_id ON products (category_id);
+CREATE INDEX IF NOT EXISTS idx_products_image_url ON products (image_url) WHERE image_url IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_orders_user_created_at ON orders (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items (order_id);
+CREATE INDEX IF NOT EXISTS idx_order_items_product_id ON order_items (product_id);
+CREATE INDEX IF NOT EXISTS idx_shipments_updated_at ON shipments (updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_shipments_zone_id ON shipments (zone_id);
+CREATE INDEX IF NOT EXISTS idx_shipments_tracking_upper ON shipments (UPPER(tracking_code));
+
+-- Additive shipment status timeline (one row per status/note event)
+CREATE TABLE IF NOT EXISTS shipment_events (
+  id BIGSERIAL PRIMARY KEY,
+  shipment_id UUID NOT NULL REFERENCES shipments(id) ON DELETE CASCADE,
+  status VARCHAR(40) NOT NULL,
+  note TEXT,
+  actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  actor_name TEXT NOT NULL DEFAULT 'System',
+  actor_role VARCHAR(20) NOT NULL DEFAULT 'system',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_shipment_events_shipment_created ON shipment_events (shipment_id, created_at ASC, id ASC);
+CREATE INDEX IF NOT EXISTS idx_shipment_events_created_at ON shipment_events (created_at DESC);
+
+-- Additive admin audit log (who changed what and when)
+CREATE TABLE IF NOT EXISTS admin_audit_log (
+  id BIGSERIAL PRIMARY KEY,
+  actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  actor_name TEXT NOT NULL DEFAULT 'System',
+  actor_role VARCHAR(20) NOT NULL DEFAULT 'system',
+  action TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT,
+  summary TEXT NOT NULL,
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_log_created_at ON admin_audit_log (created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_log_entity ON admin_audit_log (entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_log_actor ON admin_audit_log (actor_user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_log_action ON admin_audit_log (action, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_parcels_user_created_at ON parcels (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_parcels_sender_phone ON parcels (sender_phone);
+CREATE INDEX IF NOT EXISTS idx_parcels_zone_id ON parcels (zone_id);

@@ -1,17 +1,9 @@
 import dotenv from 'dotenv';
 import { pool } from './pool.js';
 import { hashPassword } from '../utils/auth.js';
+import { normalizePhone } from '../utils/adminHelpers.js';
 
 dotenv.config();
-
-function normalizePhone(raw) {
-  const cleaned = String(raw || '').replace(/[\s()-]/g, '');
-  if (!cleaned) return null;
-  if (/^\+254\d+$/.test(cleaned)) return cleaned;
-  if (/^254\d+$/.test(cleaned)) return `+${cleaned}`;
-  if (/^0\d{9}$/.test(cleaned)) return `+254${cleaned.slice(1)}`;
-  return cleaned;
-}
 
 async function seedAdmin() {
   const fullName = process.env.ADMIN_NAME || 'ErrandBay Admin';
@@ -19,6 +11,7 @@ async function seedAdmin() {
     ? process.env.ADMIN_EMAIL.trim().toLowerCase()
     : null;
   const phone = normalizePhone(process.env.ADMIN_PHONE || '0712345678');
+  const usingDefaultPassword = !process.env.ADMIN_PASSWORD;
   const password = process.env.ADMIN_PASSWORD || 'ChangeMe123!';
 
   if (!/^\+254[17]\d{8}$/.test(phone || '')) {
@@ -41,9 +34,15 @@ async function seedAdmin() {
        RETURNING id, full_name, phone, email, role`,
       [fullName, email, phone, passwordHash]
     );
-    console.log('Admin account ready:', rows[0]);
+    const admin = rows[0];
+    console.log(`Admin account ready: ${admin.id} (${admin.role})`);
+    if (usingDefaultPassword) {
+      console.warn(
+        'ADMIN_PASSWORD was not set; the admin account uses the default password. Set ADMIN_PASSWORD and rotate it immediately.'
+      );
+    }
   } catch (err) {
-    console.error('Admin seed failed:', err);
+    console.error('Admin seed failed:', err?.code || err?.message || 'Unknown error');
     process.exitCode = 1;
   } finally {
     await pool.end();

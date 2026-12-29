@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../utils/auth.js';
 import { imageUploadMiddleware } from '../middleware/uploadMiddleware.js';
+import { imageUploadLimiter } from '../middleware/rateLimiters.js';
 import {
   listShipments,
   getShipmentDetails,
@@ -23,6 +24,23 @@ import {
   updateUserRole,
   deleteStaffUser,
 } from '../controllers/usersController.js';
+import {
+  createAgent,
+  createZone,
+  listAgents,
+  listParcelRates,
+  updateAgent,
+  updateParcelRate,
+  updateZone,
+  upsertParcelRate,
+} from '../controllers/adminParcelController.js';
+import {
+  createPost,
+  deletePost,
+  listAdminPosts,
+  updatePost,
+} from '../controllers/blogController.js';
+import { listAuditLog } from '../controllers/auditLogController.js';
 
 const router = Router();
 router.use(requireAuth, requireRole('staff', 'admin'));
@@ -32,7 +50,15 @@ router.get('/shipments/:code/details', getShipmentDetails);
 router.patch('/shipments/:code/status', updateShipmentStatus);
 router.patch('/shipments/:code/payment', updateShipmentPayment);
 
-router.post('/uploads/image', requireRole('admin'), imageUploadMiddleware, uploadProductImage);
+router.get('/audit-log', requireRole('admin'), listAuditLog);
+
+router.post(
+  '/uploads/image',
+  requireRole('admin'),
+  imageUploadLimiter,
+  imageUploadMiddleware,
+  uploadProductImage
+);
 router.get('/categories', requireRole('admin'), listCategories);
 router.post('/categories', requireRole('admin'), createCategory);
 router.get('/products', requireRole('admin'), listProducts);
@@ -45,5 +71,21 @@ router.post('/users', requireRole('admin'), createStaffUser);
 router.patch('/users/:id/status', requireRole('admin'), updateUserStatus);
 router.patch('/users/:id/role', requireRole('admin'), updateUserRole);
 router.delete('/users/:id', requireRole('admin'), deleteStaffUser);
+
+router.get('/parcel-rates', requireRole('admin'), listParcelRates);
+router.put('/parcel-rates', requireRole('admin'), upsertParcelRate);
+router.patch('/parcel-rates/:id', requireRole('admin'), updateParcelRate);
+
+router.get('/agents', requireRole('admin'), listAgents);
+router.post('/agents', requireRole('admin'), createAgent);
+router.patch('/agents/:id', requireRole('admin'), updateAgent);
+
+router.post('/zones', requireRole('admin'), createZone);
+router.patch('/zones/:id', requireRole('admin'), updateZone);
+
+router.get('/blog', listAdminPosts);
+router.post('/blog', createPost);
+router.patch('/blog/:id', updatePost);
+router.delete('/blog/:id', requireRole('admin'), deletePost);
 
 export default router;
