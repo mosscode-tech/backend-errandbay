@@ -16,7 +16,8 @@ export function createApp({ enableRateLimit = process.env.NODE_ENV !== 'test' } 
   const app = express();
   app.set('trust proxy', 1);
 
-  const allowedOrigins = (process.env.CORS_ORIGINS || 'https://errandbay.co.ke,https://www.errandbay.co.ke,http://localhost:5173')
+  const allowedOrigins = (process.env.CORS_ORIGINS ||
+     'https://errandbay.co.ke,https://www.errandbay.co.ke')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
